@@ -26,6 +26,7 @@ var RADIX_ACCIONES = {
   accion24: function(event, element) { radixVolverFase(6); },
   accion25: function(event, element) { saveTurn8(); },
   accion26: function(event, element) { doProj(); },
+  actualizarRentabilidad: function(event, element) { radixActualizarRentabilidad(); },
   accion27: function(event, element) { radixVolverFase(9); },
   accion28: function(event, element) { saveTurn9(); },
   accion29: function(event, element) { radixVolverFase(10); },
@@ -45,6 +46,15 @@ var RADIX_ACCIONES = {
   accion43: function(event, element) { resolveWeek(); },
   accion44: function(event, element) { guardarPDFPrevision(); },
   accion45: function(event, element) { goFinal(); },
+  actualizarPlazos: actualizarPlazos,
+  pdfTesoreria: function(){pdfTesoreria();},
+  excelTesoreria: excelTesoreria,
+  revisarFinanciacion: function(){
+    radixGuardarFormularioActual(9);
+    radixIrAFase(7);
+    radixRestaurarFormulario(7);
+    radixAutoGuardarAhora();
+  },
   accion46: function(event, element) { guardarPDFAmortizacion(); },
   descargarAmortizacionExcel: function(event, element) { descargarAmortizacionExcel(); },
   ayudaEquipamiento: function(event, element) { radixAbrirAyudaEquipamiento(); },

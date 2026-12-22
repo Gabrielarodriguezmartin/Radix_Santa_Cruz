@@ -12,7 +12,7 @@ var RADIX_RANGOS_EDAD=[
   {v:'26-35',min:26,max:35,t:'26-35'},
   {v:'36-45',min:36,max:45,t:'36-45'},
   {v:'46-60',min:46,max:60,t:'46-60'},
-  {v:'61+',min:62,max:Infinity,t:'Más de 61'}
+  {v:'61+',min:61,max:Infinity,t:'61 o más'}
 ];
 function radixResumenRangosEdad(valores){
   var seleccionados=RADIX_RANGOS_EDAD.filter(function(r){return valores.indexOf(r.v)>=0;});
@@ -23,7 +23,7 @@ function radixResumenRangosEdad(valores){
     else grupos.push({min:r.min,max:r.max,etiquetas:[r.t]});
   });
   return grupos.map(function(g){
-    if(g.max===Infinity)return 'Más de 61';
+    if(g.max===Infinity)return '61 o más';
     if(g.etiquetas.length===1)return g.etiquetas[0];
     return g.min+'-'+g.max;
   }).join(', ');
@@ -32,7 +32,7 @@ function radixExpandirResumenRangosEdad(resumen){
   var elegidos=[];
   String(resumen||'').split(',').forEach(function(parte){
     var texto=parte.trim(), match=texto.match(/^(\d+)\s*-\s*(\d+)$/);
-    if(/^(más de 61|61\+)$/i.test(texto)){elegidos.push('61+');return;}
+    if(/^(más de 61|61 o más|61\+)$/i.test(texto)){elegidos.push('61+');return;}
     if(!match)return;
     var min=Number(match[1]),max=Number(match[2]);
     RADIX_RANGOS_EDAD.forEach(function(r){if(r.min>=min&&Number.isFinite(r.max)&&r.max<=max)elegidos.push(r.v);});
@@ -938,7 +938,7 @@ function goTurn5(){
   '<div class="cd hidden" id="loanBox"><div class="ci cib">🧮</div><h2>Simulador de préstamo</h2>'+
     '<div class="ls"><div class="lg2">'+
       '<div class="fg"><label>Capital (€)</label><input type="number" id="f-loan" placeholder="10000" min="0" data-radix-input="accion14"></div>'+
-      '<div class="fg"><label>Interés anual (%)</label><input type="number" id="f-int" value="6" step="0.5" data-radix-input="accion14"></div>'+
+      '<div class="fg"><label>Interés anual (%)</label><input type="number" id="f-int" value="10" step="0.5" data-radix-input="accion14"></div>'+
       '<div class="fg"><label>Plazo (meses)</label><input type="number" id="f-months" value="60" min="12" data-radix-input="accion14"></div>'+
     '</div><div class="lr" id="loanRes"><p data-radix-estilo="r24">Introduce datos</p></div></div></div>'+
   '<div class="dv"><span>Desglose de gastos</span></div>'+
@@ -1008,8 +1008,10 @@ function doTotal(){
   var socios=parseFloat(el('f-socios').value)||0;
   var minimoCoop=el('f-coop-min')?el('f-coop-min').value:null;
   var capitalDeclarado=el('f-capital-social')?el('f-capital-social').value:null;
-  var calculo=calcularFinanciacionJuridica(G.legalForm,own,socios,loan,tot,minimoCoop,capitalDeclarado);
+  var reservas=cush+(parseFloat(el('e-cont').value)||0);
+  var calculo=calcularFinanciacionJuridica(G.legalForm,own,socios,loan,tot+reservas,minimoCoop,capitalDeclarado);
   var avail=calculo.recursos;var h='';
+  if(reservas>0)h+='<div class="al al-i">Gastos de apertura: '+fmt(tot)+' €. Reservas previstas: '+fmt(reservas)+' €. Financiación necesaria: '+fmt(tot+reservas)+' €. Las reservas permanecen disponibles.</div>';
   if(G.legalForm==='indeciso') h+='<div class="al al-i">Forma pendiente: no se aplica todavía un capital social mínimo.</div>';
   else if((G.legalForm==='sl' || G.legalForm==='sa') && calculo.faltaDato) h+='<div class="al al-w">El capital suscrito debe ser al menos '+(G.legalForm==='sl'?'1':'60.000')+' €.</div>';
   else if(G.legalForm==='cooperativa' && calculo.faltaDato) h+='<div class="al al-w">Indica un capital mínimo positivo previsto en los estatutos de la cooperativa.</div>';
@@ -1018,8 +1020,8 @@ function doTotal(){
     if(calculo.faltaCapital>0) h+='<div class="al al-d">Faltan '+fmt(calculo.faltaCapital)+' € de aportaciones para el desembolso mínimo. El préstamo de la empresa no lo cubre.</div>';
   } else h+='<div class="al al-i">No se aplica un capital social mínimo general a esta forma en el modelo.</div>';
   if(cush<tot*0.1)h+='<div class="al al-d"><span class="ai">⚠️</span><div><strong>Sin colchón suficiente.</strong> Tu colchón ('+fmt(cush)+' €) es inferior al 10% de los gastos de apertura ('+fmt(tot*0.1)+' €).</div></div>';
-  if(calculo.faltaInversion>0)h+='<div class="al al-d"><span class="ai">🔴</span><div><strong>Financiación insuficiente.</strong> Necesitas '+fmt(tot)+' € para la apertura y dispones de '+fmt(avail)+' €. Faltan '+fmt(calculo.faltaInversion)+' €.</div></div>';
-  else h+='<div class="al al-s"><span class="ai">✅</span><div><strong>Financiación suficiente para la apertura.</strong> Dispones de '+fmt(avail)+' € para '+fmt(tot)+' € de gastos; quedarían '+fmt(calculo.liquidez)+' € antes de otros eventos.</div></div>';
+  if(calculo.faltaInversion>0)h+='<div class="al al-d"><span class="ai">🔴</span><div><strong>Financiación insuficiente.</strong> Necesitas '+fmt(tot+reservas)+' € para la apertura y las reservas, y dispones de '+fmt(avail)+' €. Faltan '+fmt(calculo.faltaInversion)+' €.</div></div>';
+  else h+='<div class="al al-s"><span class="ai">✅</span><div><strong>Financiación suficiente para la apertura y las reservas.</strong> Dispones de '+fmt(avail)+' €; quedarían '+fmt(calculo.liquidez)+' € adicionales a las reservas antes de otros eventos.</div></div>';
   el('invAlerts').innerHTML=h;
   return calculo;
 }
@@ -1051,6 +1053,7 @@ function saveTurn5(){
   else if(G.crisisChoice==='B'){G.decisions.push({t:5,txt:'Negociaste reforma eléctrica: sin coste, 3 años permanencia',imp:0});}
   else{G.capital-=1500;G.decisions.push({t:5,txt:'Buscaste otro local: -1.500 € perdidos',imp:-1500});}
   G.capital-=G.totalInvestment;
+  G.saldoApertura=G.capital;
   var cush=G.expenses.cushion||0;
   if(G.capital>=0&&cush>=G.totalInvestment*0.1){G.bar+=15;G.decisions.push({t:5,txt:'Inversión equilibrada y colchón → +15 barra',imp:15});}
   else if(G.capital>=0){G.bar+=5;G.decisions.push({t:5,txt:'Capital suficiente, colchón escaso → +5',imp:5});}
@@ -1063,21 +1066,35 @@ function saveTurn5(){
 /* ════════════════════════════════════════════════════════════
    FASE 6 — COSTES FIJOS Y VARIABLES ⚡
    ════════════════════════════════════════════════════════════ */
+var PARTIDAS_PERSONAL = [
+  ['Salario empleados','wages','gf-wages'],
+  ['Seguridad Social empleados','ssEmployees','gf-ssemp'],
+  ['Salario emprendedor','ownSalary','gf-own'],
+  ['Seguridad Social emprendedor','ss','gf-ss']
+];
+function filasPersonal(personal,campos) {
+  return PARTIDAS_PERSONAL.map(function(partida){
+    var importe=personal[partida[1]] || 0;
+    var valor=campos ? '<input type="number" step="0.01" readonly data-radix-estilo="r37" id="'+partida[2]+'" value="'+importe+'">' : fmt(importe)+' €';
+    return '<tr><td>'+partida[0]+'</td><td>'+valor+'</td></tr>';
+  }).join('');
+}
+function tablaPersonal(personal,titulo){
+  return '<div class="tw"><table><caption>'+titulo+'</caption><tr><th>Concepto</th><th>Importe</th></tr>'+filasPersonal(personal,false)+'</table></div>';
+}
 function goTurn6(){
   G.turn=8;refreshDash();radixActualizarCodigoUI();goTop();
-  var ssc=G.ssCostEstablecido ? G.ssCost : (G.ssCost || obtenerFormaJuridica(G.legalForm).ss);
-  var wagesTotal=Math.round((G.numWorkers||0)*(G.workerSalary||0));
+  var personal=personalDePartida();
   area().innerHTML=turnImg(8)+
   '<div class="bn"><h2>Fase 8 — Costes Fijos y Variables ⚡</h2>'+
     '<p>¿Cuánto cuesta mantener <strong>"'+G.bizName+'"</strong> abierto cada mes? Conocer tus costes es vital para saber cuánto debes vender para no perder dinero.</p>'+
     '<p data-radix-estilo="r34"><strong class="hl">⚡ SEGUNDA FASE DECISIVA</strong></p></div>'+
+  '<p>El presupuesto mensual incluye el pago a la persona emprendedora. '+((G.legalForm==='autonomo'||G.legalForm==='cb')?'Se trata como retirada de caja al estimar el impuesto.':'Para la previsión fiscal se supone una remuneración por trabajo deducible.')+'</p>'+
   '<p>Introduce costes sin IGIC deducible e incluye el impuesto si no puedes deducirlo. El simulador no calcula la liquidación de IGIC.</p>'+
   '<div class="cd"><div class="ci cio">📋</div><h2>Costes fijos mensuales</h2>'+
     '<div class="tw"><table><tr><th>Concepto</th><th>€/mes</th></tr>'+
       '<tr><td>Alquiler</td><td><input type="number" id="gf-rent" value="'+G.monthlyRent+'" readonly data-radix-estilo="r35"></td></tr>'+
-      '<tr><td>Seguridad Social ('+G.legalFormLabel+')</td><td><input type="number" id="gf-ss" value="'+ssc+'" readonly data-radix-estilo="r36"></td></tr>'+
-      '<tr><td>Nóminas empleados (bruto total)</td><td><input type="number" id="gf-wages" value="'+wagesTotal+'" readonly data-radix-estilo="r37"></td></tr>'+
-      '<tr><td>Seguridad Social empleados</td><td><input type="number" id="gf-ssemp" value="'+(G.ssEmployees||0)+'" readonly data-radix-estilo="r38"></td></tr>'+
+      filasPersonal(personal,true)+
       '<tr><td>Asesoría/gestoría</td><td><input type="number" id="gf-adv" value="0"></td></tr>'+
       '<tr><td>Seguros</td><td><input type="number" id="gf-ins" value="0"></td></tr>'+
       '<tr><td>Internet y teléfono</td><td><input type="number" id="gf-tel" value="0"></td></tr>'+
@@ -1094,6 +1111,7 @@ function goTurn6(){
       '<tr><td>Imprevistos mensuales</td><td><input type="number" id="gv-mis" value="0"></td></tr>'+
       '<tr class="tr-t"><td><strong>Total variables</strong></td><td><strong id="gv-total">0 €</strong></td></tr>'+
     '</table></div></div>'+
+  tarjetaAmortizacion()+
   '<div class="bc" data-radix-estilo="r41"><button class="btn bs" data-radix-click="accion18">🧮 Calcular totales</button></div>'+
   '<div id="costAlerts"></div>'+
   '<div class="cd" id="costSummaryBox" data-radix-estilo="r42"><div class="ci" data-radix-estilo="r43">📊</div><h2>Resumen de Costes</h2>'+
@@ -1104,10 +1122,11 @@ function goTurn6(){
     '</div></div>'+
   '<div id="t6fb"></div>'+
   '<div class="bc"><button class="btn bs" data-radix-click="accion19">← Atrás</button><button class="btn bp" data-radix-click="accion20">Continuar a la Fase 9 →</button></div>';
+  doCosts();
 }
 
 function doCosts(){
-  var fi=['gf-rent','gf-ss','gf-wages','gf-ssemp','gf-adv','gf-ins','gf-tel','gf-ads','gf-loan'];
+  var fi=['gf-rent','gf-own','gf-ss','gf-wages','gf-ssemp','gf-adv','gf-ins','gf-tel','gf-ads','gf-loan'];
   var vi=['gv-sup','gv-tra','gv-com','gv-uti','gv-mis'];
   var tf=0,tv=0;
   for(var i=0;i<fi.length;i++)tf+=(parseFloat(el(fi[i]).value)||0);
@@ -1126,7 +1145,7 @@ function doCosts(){
 function saveTurn6(){
   radixGuardarFormularioActual(G.turn);
   doCosts();
-  G.fixedCosts={rent:parseFloat(el('gf-rent').value)||0,ss:parseFloat(el('gf-ss').value)||0,wages:parseFloat(el('gf-wages').value)||0,ssEmployees:parseFloat(el('gf-ssemp').value)||0,advisory:parseFloat(el('gf-adv').value)||0,insurance:parseFloat(el('gf-ins').value)||0,telecom:parseFloat(el('gf-tel').value)||0,ads:parseFloat(el('gf-ads').value)||0,loan:parseFloat(el('gf-loan').value)||0};
+  G.fixedCosts={rent:parseFloat(el('gf-rent').value)||0,ownSalary:parseFloat(el('gf-own').value)||0,ss:parseFloat(el('gf-ss').value)||0,wages:parseFloat(el('gf-wages').value)||0,ssEmployees:parseFloat(el('gf-ssemp').value)||0,advisory:parseFloat(el('gf-adv').value)||0,insurance:parseFloat(el('gf-ins').value)||0,telecom:parseFloat(el('gf-tel').value)||0,ads:parseFloat(el('gf-ads').value)||0,loan:parseFloat(el('gf-loan').value)||0};
   G.variableCosts={supplies:parseFloat(el('gv-sup').value)||0,transport:parseFloat(el('gv-tra').value)||0,commissions:parseFloat(el('gv-com').value)||0,utilities:parseFloat(el('gv-uti').value)||0,misc:parseFloat(el('gv-mis').value)||0};
   var ratio=G.totalFixed/(G.totalFixed+G.totalVariable+0.01);
   if(ratio<0.65){G.bar+=10;G.decisions.push({t:6,txt:'Costes equilibrados → +10',imp:10});}
@@ -1151,9 +1170,9 @@ function goTurn7(){
     ],'c2')+'</div>'+
     '<div id="empBox" class="hidden">'+
       '<div class="fg"><label>Número de trabajadores</label><input type="number" id="f-nw" value="1" min="1" data-radix-input="accion21"></div>'+
-      '<div class="fg"><label>Salario bruto mensual por empleado (€)</label><input type="number" id="f-ws" placeholder="1221" data-radix-input="accion21"><div class="hn">SMI 2026: 1.221 €/mes brutos (14 pagas). Recuerda añadir Seguridad Social patronal (~29,9% adicional, incluye MEI 0,75%).</div></div>'+
+      '<div class="fg"><label>Salario bruto mensual por empleado (€)</label><input type="number" id="f-ws" min="0" step="0.01" placeholder="1500" data-radix-input="accion21"><div class="hn">Introduce el bruto anual dividido entre 12, incluidas las pagas extra. La cotización empresarial estimada es del '+fmt(TIPO_SS_EMPRESA_ESTIMADO*100)+' %.</div></div>'+
     '</div>'+
-    '<div class="fg"><label>Tu salario propio mensual (€)</label><input type="number" id="f-os" placeholder="1500"></div>'+
+    '<div class="fg"><label>Salario emprendedor mensual (€)</label><input type="number" id="f-os" min="0" step="0.01" placeholder="1500"><div class="hn">Importe mensual que saldrá de la caja para remunerar tu trabajo, aparte de tu cuota de Seguridad Social.</div></div>'+
     '<div class="fg"><label>Horario de apertura</label><select id="f-sch"><option value="">Selecciona...</option><option value="Mañanas (8-15h)">Mañanas (8-15h)</option><option value="Tardes (16-22h)">Tardes (16-22h)</option><option value="Partido (9-14h / 17-21h)">Partido (9-14h / 17-21h)</option><option value="Continuo (10-20h)">Continuo (10-20h)</option><option value="24/7 o turnos">24/7 o turnos</option><option value="Solo fines de semana">Solo fines de semana</option></select></div>'+
     '<div class="fg"><label>Formación necesaria</label><textarea id="f-train" placeholder="Cursos, certificaciones..."></textarea></div></div>'+
   '<div class="cd" id="ssCalc"><div class="ci cib">🧮</div><h2>Coste Seguridad Social</h2>'+
@@ -1163,7 +1182,7 @@ function goTurn7(){
   '<div class="ev"><h3>🎉 ¡Más clientes de los esperados!</h3>'+
     '<p data-radix-estilo="r54">No das abasto. ¿Qué haces?</p>'+
     makeOpts('hiringEv',[
-      {v:'A',ic:'👤',t:'Contrato a alguien',d:''},
+      {v:'A',ic:'👤',t:'Contrato a alguien',d:'Refuerzo puntual de un mes. Si trabajas solo, se estiman 1.200 € brutos más cotización.'},
       {v:'B',ic:'💪',t:'Lo asumo yo',d:''},
       {v:'C',ic:'🚫',t:'Rechazo clientes',d:''}
     ],'c3')+'</div>'+
@@ -1187,12 +1206,10 @@ function doSS(){
   var ssLabel=fmt(ssOwn)+' €/mes (estimación orientativa; depende de la situación de la persona)';
   var h='<div class="al al-i"><span class="ai">📋</span><div><strong>Tu SS:</strong> '+ssLabel+'</div></div>';
   if(!alone){
-    var n=parseInt(el('f-nw')&&el('f-nw').value)||1;
-    var sal=parseFloat(el('f-ws')&&el('f-ws').value)||1200;
-    var ssW=Math.round(sal*0.3065);
-    h+='<div class="al al-i"><span class="ai">👥</span><div><strong>SS empleados:</strong> ~'+fmt(ssW)+' €/mes × '+n+' = '+fmt(ssW*n)+' €<br><strong>Total SS:</strong> '+fmt(ssOwn+ssW*n)+' €/mes</div></div>';
+    var personal=calcularPersonal(el('f-nw').value,el('f-ws').value,0,ssOwn);
+    h+='<div class="al al-i">Seguridad Social empleados: '+fmt(personal.ssEmployees)+' €/mes · Total Seguridad Social: '+fmt(ssOwn+personal.ssEmployees)+' €/mes</div>';
     G.ssCost=ssOwn;
-    G.ssEmployees=ssW*n;
+    G.ssEmployees=personal.ssEmployees;
   } else { G.ssCost=ssOwn; G.ssEmployees=0; }
   el('ssRes').innerHTML=h;
 }
@@ -1200,6 +1217,13 @@ function doSS(){
 function saveTurn7(){
   radixGuardarFormularioActual(G.turn);
   G.workAlone=getOpt('workAlone')==='solo';
+  var campos=[el('f-os'),el('f-ss-own')];
+  if(!G.workAlone)campos.push(el('f-nw'),el('f-ws'));
+  if(!getOpt('workAlone') || campos.some(function(c){return !c.validity.valid;}) ||
+     (!G.workAlone && !(Number(el('f-nw').value)>=1 && Number(el('f-ws').value)>0))){
+    el('t7fb').textContent='Selecciona cómo trabajarás y revisa los importes. Si contratas, indica la plantilla y su salario bruto.';
+    return;
+  }
   G.numWorkers=G.workAlone?0:(parseInt(el('f-nw')&&el('f-nw').value)||0);
   G.ownSalary=parseFloat(el('f-os').value)||0;
   G.workerSalary=parseFloat(el('f-ws')&&el('f-ws').value)||0;
@@ -1208,7 +1232,8 @@ function saveTurn7(){
   G.hiringChoice=getOpt('hiringEv');
   if(!G.hiringChoice){el('t7fb').innerHTML='<div class="al al-w"><span class="ai">⚠️</span>Decide sobre el evento.</div>';return;}
   doSS();
-  if(G.hiringChoice==='A'){G.reputation+=10;var ec=(G.workerSalary||1200)*1.33;G.hiringEventCost=ec;G.decisions.push({t:5,txt:'Contrataste personal: +10 rep, -'+fmt(ec)+' €',imp:10});}
+  G.hiringEventCost=0;
+  if(G.hiringChoice==='A'){G.reputation+=10;var eventual=calcularPersonal(1,G.workAlone?1200:G.workerSalary,0,0);var ec=eventual.wages+eventual.ssEmployees;G.hiringEventCost=ec;G.decisions.push({t:5,txt:'Contrataste personal: +10 rep, -'+fmt(ec)+' €',imp:10});}
   else if(G.hiringChoice==='B'){G.reputation-=5;G.decisions.push({t:5,txt:'Asumiste todo solo → -5 reputación',imp:-5});}
   else{G.reputation-=15;G.decisions.push({t:5,txt:'Rechazaste clientes → -15 reputación',imp:-15});}
   goTurn8();
@@ -1275,17 +1300,236 @@ function saveTurn8(){
 /* ════════════════════════════════════════════════════════════
    FASE 9 — PREVISIONES
    ════════════════════════════════════════════════════════════ */
+var RADIX_FACTORES_PREVISION=[0.5,0.6,0.7,0.8,0.85,0.9,0.95,1,0.95,0.93,0.95,1];
+function radixCalcularRentabilidad(datos){
+  var inversion=Math.max(0,Number(datos.inversion)||0), fianza=Math.max(0,Number(datos.fianza)||0);
+  var alquilerInicial=Math.max(0,Number(datos.alquilerInicial)||0), alquilerMensual=Math.max(0,Number(datos.alquilerMensual)||0);
+  var existencias=Math.max(0,Number(datos.inventario)||0), proveedores=Math.max(0,Number(datos.proveedores)||0);
+  var fijo=Math.max(0,(Number(datos.fijos)||0)-(Number(datos.prestamo)||0));
+  var variable=Math.max(0,Number(datos.variables)||0), ventas=Number(datos.ventas)||0, precio=Number(datos.precio)||0;
+  var tasa=Number(datos.tasa), flujos=[-inversion], detalle=[];
+  if(!Number.isFinite(tasa)||tasa<0||ventas<=0||precio<=0)return null;
+  RADIX_FACTORES_PREVISION.forEach(function(factor,i){
+    var consumo=Math.min(variable,proveedores)*factor, usado=Math.min(existencias,consumo);
+    existencias-=usado;
+    var beneficio=Math.round(ventas*factor)*precio-(Number(datos.fijos)||0)-variable*factor;
+    var ajustePrestamo=(Number(datos.fijos)||0)-fijo;
+    var ajusteAlquiler=i===0?Math.min(alquilerInicial,alquilerMensual):0;
+    var recuperacion=i===11?fianza:0;
+    var flujo=beneficio+ajustePrestamo+usado+ajusteAlquiler+recuperacion;
+    detalle.push({mes:i+1,beneficio:beneficio,prestamo:ajustePrestamo,inventario:usado,alquiler:ajusteAlquiler,fianza:recuperacion,flujo:flujo});
+    flujos.push(flujo);
+  });
+  function valor(logMensual){return flujos.reduce(function(s,f,i){return s+f*Math.exp(-logMensual*i);},0);}
+  var van=valor(Math.log1p(tasa/100)/12), tir=null;
+  // Aislar todas las raíces positivas del polinomio de descuento, incluso
+  // cuando hay varias alternancias entre flujos positivos y negativos.
+  function raices(coef,izq,der){
+    while(coef.length>1 && Math.abs(coef[coef.length-1])<1e-12)coef.pop();
+    if(coef.length===1)return [];
+    function evaluar(x){var v=0;for(var k=coef.length-1;k>=0;k--)v=v*x+coef[k];return v;}
+    var derivada=coef.slice(1).map(function(v,k){return v*(k+1);});
+    var limites=[izq].concat(raices(derivada,izq,der),[der]), resultado=[];
+    for(var k=0;k<limites.length-1;k++){
+      var a=limites[k],b=limites[k+1],fa=evaluar(a),fb=evaluar(b);
+      if(k>0 && Math.abs(fa)<1e-8)resultado.push(a);
+      if(fa===0 || fb===0 || Math.sign(fa)===Math.sign(fb))continue;
+      for(var j=0;j<120;j++){var m=(a+b)/2,fm=evaluar(m);if(Math.sign(fm)===Math.sign(fa)){a=m;fa=fm;}else b=m;}
+      resultado.push((a+b)/2);
+    }
+    return resultado;
+  }
+  var soluciones=raices(flujos.slice(),Math.exp(-10),Math.exp(10));
+  if(soluciones.length===1){var anual=(Math.pow(soluciones[0],-12)-1)*100;if(Number.isFinite(anual))tir=anual;}
+  return {van:van,tir:tir,tasa:tasa,flujos:flujos,detalle:detalle,inversion:inversion,fianza:fianza};
+}
+function radixRentabilidadActual(){
+  var e=G.expenses||{},f=G.fixedCosts||{},v=G.variableCosts||{};
+  return radixCalcularRentabilidad({inversion:G.totalInvestment,fianza:e.deposit,alquilerInicial:e.rent,alquilerMensual:f.rent,inventario:e.inventory,proveedores:v.supplies,fijos:G.totalFixed,prestamo:f.loan,variables:G.totalVariable,ventas:G.monthlySales,precio:G.avgPrice,tasa:G.tasaDescuento==null?5:G.tasaDescuento});
+}
+function radixResumenRentabilidad(mostrarDetalle){
+  var r=radixRentabilidadActual();
+  if(!r)return '<p>Completa las ventas, el precio y una tasa de descuento válida para calcular la rentabilidad.</p>';
+  var detalle='';
+  if(mostrarDetalle){
+    var filas=r.detalle.map(function(d){var valorActual=d.flujo/Math.pow(1+r.tasa/100,d.mes/12);return '<tr><td>Mes '+d.mes+'</td><td>'+fmt(d.beneficio)+' €</td><td>'+fmt(d.prestamo)+' €</td><td>'+fmt(d.inventario)+' €</td><td>'+fmt(d.alquiler)+' €</td><td>'+fmt(d.fianza)+' €</td><td>'+fmt(d.flujo)+' €</td><td>'+fmt(valorActual)+' €</td></tr>';}).join('');
+    detalle='<details class="rentabilidad-detalle"><summary>Ver flujos mensuales y ajustes</summary><p>Partimos de la columna Caja. La amortización ya está excluida de los pagos. Sumamos la cuota del préstamo para excluir la financiación, las existencias iniciales utilizadas, el primer alquiler ya incluido en la inversión y la fianza que suponemos recuperar. El valor actualizado aplica la tasa anual elegida.</p><div class="tw"><table><thead><tr><th>Periodo</th><th>Caja prevista</th><th>Excluir préstamo</th><th>Existencias usadas</th><th>Alquiler ya pagado</th><th>Fianza recuperada</th><th>Flujo</th><th>Valor actualizado</th></tr></thead><tbody><tr><td>Inicio</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>'+fmt(r.flujos[0])+' €</td><td>'+fmt(r.flujos[0])+' €</td></tr>'+filas+'</tbody></table></div><p>La suma de los valores actualizados, incluida la inversión inicial, da el VAN. Los importes mostrados se redondean a céntimos.</p></details>';
+  }
+  return '<p><strong>VAN a 12 meses:</strong> '+fmt(r.van)+' € · <strong>TIR anual equivalente:</strong> '+(r.tir===null?'No calculable de forma única':fmt(r.tir)+' %')+'</p><p><strong>¿Qué significan?</strong> El VAN expresa en euros el valor de los flujos previstos, descontada la inversión y la rentabilidad mínima elegida. La TIR es la tasa anual que haría que el VAN fuera cero. Ambos se refieren solo a estos 12 meses.</p><p>'+(r.van>=0?'La previsión supera la rentabilidad mínima indicada en este periodo.':'La previsión no alcanza la rentabilidad mínima en este periodo; podría recuperarse más adelante.')+'</p><p>Inversión inicial: '+fmt(r.inversion)+' € · Tasa anual: '+fmt(r.tasa)+' %. Estimación antes de financiación e impuestos, con cobros y pagos al final de cada mes. Se descuenta el primer alquiler ya pagado y se supone la recuperación de la fianza al final del mes 12. Las existencias iniciales cubren primero el consumo previsto de proveedores; no se incluye su valor sobrante. Colchón y fondo de imprevistos son reservas disponibles, no gastos. No se incluye valor de venta de activos ni efectos posteriores de la simulación.</p>'+detalle;
+}
+function radixActualizarRentabilidad(){
+  var campo=el('f-tasa-descuento'), salida=el('rentabilidad-resultado');
+  if(!campo||!salida)return;
+  var tasa=campo.value.trim()===''?NaN:Number(campo.value);
+  if(!Number.isFinite(tasa)||tasa<0){salida.textContent='Introduce una tasa anual igual o superior a 0.';return;}
+  var abierto=!!salida.querySelector('.rentabilidad-detalle[open]');
+  G.tasaDescuento=tasa;salida.innerHTML=radixResumenRentabilidad(true);
+  if(abierto){var detalle=salida.querySelector('.rentabilidad-detalle');if(detalle)detalle.open=true;}
+}
+function tarjetaAmortizacion(){
+  var cuadro=radixCuadroActual();
+  var total=presupuestoEconomico().total;
+  return '<section class="cd"><h2>Amortización del inmovilizado</h2>'+
+    '<p>Activos de la fase 4 · '+fmt(cuadro.resumen.coste)+' €</p>'+
+    '<p><strong>'+fmt(total)+' € en los próximos 12 meses · '+fmt(total/12)+' €/mes de media</strong></p>'+
+    '<p>La amortización reduce el resultado económico. La compra ya figura en la inversión inicial.</p>'+
+    '<details class="rentabilidad-detalle"><summary>¿Cómo se calcula la amortización?</summary>'+
+    '<p>Aplicamos el coeficiente de cada categoría al coste del bien. Repartimos la cuota de cada ejercicio entre sus meses de uso desde el mes inicial de la partida. Los céntimos se ajustan entre meses.</p></details>'+
+    '<details class="rentabilidad-detalle"><summary>Ver cuadro de amortización</summary>'+radixAmortizacionDocumentoHTML()+'</details></section>';
+}
+
+function tablaPrevisionEconomica(){
+  var plan=presupuestoEconomico();
+  var acumulado=0, resultado=0;
+  var filas=RADIX_FACTORES_PREVISION.map(function(factor,i){
+    var ventas=Math.round(G.monthlySales*factor);
+    var ingresos=ventas*G.avgPrice;
+    var pagos=G.totalFixed+G.totalVariable*factor;
+    var caja=ingresos-pagos;
+    var gastos=pagos-plan.principal[i]-plan.retirada;
+    var beneficio=ingresos-gastos-plan.cuotas[i];
+    acumulado+=caja;
+    resultado+=beneficio;
+    var importes=[ingresos,gastos,plan.cuotas[i],beneficio,caja,acumulado];
+    return '<tr><td>'+(i+1)+'</td><td>'+ventas+'</td>'+importes.map(function(n){
+      return '<td>'+fmt(n)+'</td>';
+    }).join('')+'</tr>';
+  }).join('');
+  return '<p>Importes en euros antes de impuestos. Los gastos incluyen intereses y excluyen el principal y las retiradas personales. La amortización se descuenta solo del resultado. La caja de esta tabla es previa a plazos, anticipos e impuestos. Consulta el plan de tesorería para ver los saldos efectivos.</p>'+
+    '<table class="prevision-economica"><tr><th>Mes</th><th>Ventas</th><th>Ingresos</th><th>Gastos sin amort.</th><th>Amort.</th><th>Resultado</th><th>Caja</th><th>Caja acum.</th></tr>'+filas+'</table>'+
+    '<p><strong>12 meses</strong> · Amortización '+fmt(plan.total)+' € · Resultado '+fmt(resultado)+' € · Flujo de caja '+fmt(acumulado)+' €</p>';
+}
+
+function equilibrioActual(){
+  var resultado=calcularEquilibrioCaja(G.totalFixed,G.totalVariable,G.monthlySales,G.avgPrice);
+  if(resultado){
+    resultado.fijoEconomico=presupuestoEconomico().fijo;
+    resultado.economico=calcularEquilibrioCaja(resultado.fijoEconomico,G.totalVariable,G.monthlySales,G.avgPrice);
+  }
+  G.breakEven=resultado ? resultado.unidades : null;
+  return resultado;
+}
+
+function minimoVentas(){
+  var resultado=equilibrioActual();
+  if(!resultado)return 'Sin datos';
+  return resultado.unidades===null ? 'Sin margen positivo' : fmt(resultado.unidades)+' uds/mes';
+}
+
+function informeEquilibrio(resultado, interactivo){
+  var economico=resultado.economico;
+  var minimo=resultado.unidades;
+  var ventas=G.monthlySales;
+  var mensaje, tipo, progreso='';
+  if(minimo===null){
+    tipo='d';
+    mensaje='El precio no supera el coste variable por unidad. Revisa el precio o los costes variables para generar margen.';
+  }else if(ventas<minimo){
+    tipo='d';
+    mensaje='Faltan '+fmt(minimo-ventas)+' ventas al mes para cubrir los pagos previstos.';
+  }else if(resultado.cruce===ventas){
+    tipo='w';
+    mensaje='Tus ventas cubren exactamente los pagos previstos. El saldo mensual es cero.';
+  }else{
+    tipo='s';
+    mensaje='Cubres los pagos previstos con un margen de seguridad del '+fmt(resultado.seguridad)+' %.';
+  }
+  if(interactivo && minimo>0){
+    progreso='<label class="equilibrio-progreso">Ventas previstas · '+fmt(ventas)+' de '+fmt(minimo)+' unidades ('+fmt(100*ventas/minimo)+' %)<progress max="'+minimo+'" value="'+Math.min(ventas,minimo)+'"></progress></label>';
+  }
+  var ayuda=interactivo ? '<details class="rentabilidad-detalle"><summary>¿Cómo se calcula el punto de equilibrio?</summary>'+
+    '<p>Dividimos los costes variables del mes ('+fmt(G.totalVariable)+' €) entre las '+fmt(ventas)+' ventas previstas. Suponemos que el coste por unidad se mantiene al cambiar el volumen.</p>'+
+    '<p>El precio menos ese coste da el margen de contribución por unidad. Dividimos los pagos fijos entre el margen positivo y redondeamos hacia arriba para obtener ventas completas. Multiplicamos esas ventas por el precio para calcular la facturación mínima.</p>'+
+    '<p>Cada punto marca el cruce de ingresos con los pagos o los gastos económicos medios. Si coinciden, se superponen. El margen de seguridad mide cuánto pueden caer las ventas previstas hasta ese cruce. Calculamos con los valores completos antes de redondear para mostrarlos.</p></details>' : '';
+  return '<section class="cd"><div class="ci cio">⚖️</div><h2>Puntos de equilibrio</h2>'+
+    '<p>Caja · Los pagos fijos de '+fmt(G.totalFixed)+' €/mes incluyen tu salario y la cuota del préstamo que hayas indicado. Estimación antes de impuestos.</p>'+
+    '<p>Económico · Gastos fijos medios de '+fmt(resultado.fijoEconomico)+' €/mes, con amortización e intereses y sin devolución de principal ni retiradas personales.</p>'+
+    '<table><tr><td>Precio medio por venta</td><td>'+fmt(G.avgPrice)+' €</td></tr>'+
+    '<tr><td>Coste variable por unidad</td><td>'+fmt(resultado.variableUnitario)+' €</td></tr>'+
+    '<tr><td>Margen por unidad</td><td>'+fmt(resultado.margen)+' € ('+fmt(resultado.porcentaje)+' %)</td></tr>'+
+    '<tr><td>Ventas previstas</td><td>'+fmt(ventas)+' uds/mes</td></tr>'+
+    '<tr class="tr-t"><td>Ventas mínimas de caja</td><td>'+minimoVentas()+'</td></tr>'+
+    '<tr class="tr-t"><td>Facturación mínima de caja</td><td>'+(minimo===null?'—':fmt(resultado.facturacion)+' €/mes')+'</td></tr>'+
+    '<tr><td>Equilibrio económico medio</td><td>'+(economico.unidades===null?'Sin margen positivo':fmt(economico.unidades)+' uds/mes · '+fmt(economico.facturacion)+' €/mes')+'</td></tr></table>'+
+    '<p><strong>Cobertura de caja</strong></p>'+
+    progreso+'<div class="al al-'+tipo+'">'+mensaje+'</div>'+
+    '<canvas class="equilibrio-grafico" id="grafico-equilibrio" width="1440" height="600" role="img" aria-label="Ingresos y costes según las unidades vendidas. '+mensaje+'"></canvas>'+ayuda+'</section>';
+}
+
+// Lienzo de tamaño fijo para conservar la resolución al copiar el gráfico al PDF.
+function dibujarEquilibrio(resultado){
+  var ctx=el('grafico-equilibrio').getContext('2d');
+  var maxX=Math.ceil(Math.max(G.monthlySales,resultado.cruce || 0,resultado.economico.cruce || 0)*1.2);
+  var maxY=Math.max(maxX*G.avgPrice,Math.max(G.totalFixed,resultado.fijoEconomico)+maxX*resultado.variableUnitario);
+  function x(n){return 150+1190*n/maxX;}
+  function y(n){return 490-380*n/maxY;}
+  function linea(x1,y1,x2,y2,color,grosor){
+    ctx.beginPath();
+    ctx.strokeStyle=color;
+    ctx.lineWidth=grosor;
+    ctx.moveTo(x1,y1);
+    ctx.lineTo(x2,y2);
+    ctx.stroke();
+  }
+  ctx.font='30px Arial';
+  ctx.textAlign='right';
+  for(var i=0;i<=4;i++){
+    var valor=maxY*i/4;
+    linea(x(0),y(valor),x(maxX),y(valor),'#d9dfe4',2);
+    ctx.fillStyle='#41454b';
+    ctx.fillText(fmt(valor)+' €',135,y(valor)+10,130);
+  }
+  ctx.textAlign='center';
+  var pasos=Math.min(5,maxX);
+  for(var j=0;j<=pasos;j++){
+    var cantidad=Math.round(maxX*j/pasos);
+    ctx.fillText(fmt(cantidad),x(cantidad),535,180);
+  }
+  ctx.fillText('Unidades al mes',745,586);
+  ctx.fillStyle='#087957';
+  ctx.fillText('Ingresos',160,52);
+  linea(x(0),y(0),x(maxX),y(maxX*G.avgPrice),ctx.fillStyle,7);
+  ctx.fillStyle='#bc3939';
+  ctx.fillText('Pagos de caja',450,52);
+  ctx.setLineDash([22,10]);
+  linea(x(0),y(G.totalFixed),x(maxX),y(G.totalFixed+maxX*resultado.variableUnitario),ctx.fillStyle,7);
+  ctx.setLineDash([]);
+  var economico=resultado.economico;
+  ctx.fillStyle='#7845a5';
+  ctx.fillText('Gastos económicos',805,52);
+  ctx.setLineDash([6,9]);
+  linea(x(0),y(resultado.fijoEconomico),x(maxX),y(resultado.fijoEconomico+maxX*resultado.variableUnitario),ctx.fillStyle,6);
+  ctx.setLineDash([]);
+  if(resultado.cruce!==null){
+    var px=x(resultado.cruce), py=y(resultado.cruce*G.avgPrice);
+    linea(px,py,px,y(0),'#385394',3);
+    ctx.fillStyle='#274180';
+    ctx.beginPath();
+    ctx.arc(px,py,13,0,2*Math.PI);
+    ctx.fill();
+    ctx.fillText('● Caja '+fmt(resultado.cruce)+' uds',1190,34,420);
+    var ex=x(economico.cruce), ey=y(economico.cruce*G.avgPrice);
+    ctx.strokeStyle='#7845a5';
+    ctx.lineWidth=5;
+    ctx.strokeRect(ex-17,ey-17,34,34);
+    ctx.fillStyle='#7845a5';
+    ctx.fillText('□ Económico '+fmt(economico.cruce)+' uds',1190,77,420);
+  }
+}
+
 function goTurn9(){
   G.turn=9;refreshDash();radixActualizarCodigoUI();goTop();
   area().innerHTML=turnImg(9)+
   '<div class="bn"><h2>Fase 9 — Previsiones Económicas</h2><p>La verdad financiera, <strong>'+G.name+'</strong>. ¿Es viable <strong>"'+G.bizName+'"</strong>?</p></div>'+
   '<div class="cd"><div class="ci cio">💰</div><h2>Ingresos estimados</h2><p>Introduce importes sin IGIC repercutido. El simulador no liquida el impuesto; los regímenes y tipos varían según la operación.</p>'+
     '<div class="fg"><label>Ventas o servicios al mes</label><input type="number" id="f-sales" placeholder="200" min="0"></div>'+
-    '<div class="fg"><label>Precio medio por venta (€)</label><input type="number" id="f-price" placeholder="25" min="0" step="0.5"></div>'+
+    '<div class="fg"><label>Precio medio por venta (€)</label><input type="number" id="f-price" placeholder="25" min="0" step="0.01"></div>'+
     '<div class="bc" data-radix-estilo="r57"><button class="btn bs" data-radix-click="accion26">📊 Calcular previsiones</button></div></div>'+
   '<div id="projBox" class="hidden">'+
-    '<div class="cd"><div class="ci cig">📈</div><h2>Resumen financiero</h2><div id="finSum"></div></div>'+
+    '<div class="cd"><div class="ci cig">📈</div><h2>Resumen financiero</h2><div id="finSum"></div></div><div id="equilibrio-caja"></div>'+
     '<div class="cd"><div class="ci cib">📅</div><h2>Previsión a 12 meses</h2><p data-radix-estilo="r58">Mes 1-3: arranque | Mes 4-8: crecimiento | Mes 9-12: estabilización</p><div class="tw" id="projTbl"></div></div>'+
+    plazosTesoreria()+
+    '<div class="cd"><div class="ci cio">💡</div><h2>¿Es rentable la inversión?</h2><p>Calculamos el VAN y la TIR con la previsión de los primeros 12 meses.</p><div class="fg"><label for="f-tasa-descuento">Rentabilidad mínima esperada anual (%)</label><input type="number" id="f-tasa-descuento" min="0" step="0.1" value="'+(G.tasaDescuento==null?5:G.tasaDescuento)+'" data-radix-input="actualizarRentabilidad"></div><div id="rentabilidad-resultado" aria-live="polite"></div></div>'+
   '</div>'+
   '<div class="dv"><span>Evento de mercado</span></div>'+
   '<div class="ev"><h3>🌡️ Ola de calor en julio</h3><p data-radix-estilo="r59">Reduce turismo un 20% durante 3 semanas.</p>'+
@@ -1301,34 +1545,37 @@ function goTurn9(){
 function doProj(){
   var s=parseFloat(el('f-sales').value)||0;
   var p=parseFloat(el('f-price').value)||0;
-  if(s<=0||p<=0)return;
+  if(s<=0 || !Number.isInteger(s) || p<=0 || !el('f-price').validity.valid || G.totalFixed<0 || G.totalVariable<0){
+    el('projBox').classList.add('hidden');
+    el('t9fb').textContent='Revisa las ventas enteras, el precio positivo con hasta dos decimales y los costes de la fase 8.';
+    return false;
+  }
+  el('t9fb').textContent='';
   G.monthlySales=s;G.avgPrice=p;G.monthlyRevenue=s*p;
   G.monthlyProfit=G.monthlyRevenue-G.totalFixed-G.totalVariable;
   G.profitMargin=G.monthlyRevenue>0?((G.monthlyProfit/G.monthlyRevenue)*100):0;
-  G.breakEven=p>0?Math.ceil((G.totalFixed+G.totalVariable)/p):0;
+  var equilibrio=equilibrioActual();
   el('projBox').classList.remove('hidden');
   var pc=G.monthlyProfit>=0?'cqp':'cqn';
   el('finSum').innerHTML='<div data-radix-estilo="r60">'+
     '<div class="al al-i" data-radix-estilo="r61"><span class="ai">💶</span><div><strong>Facturación</strong><br>'+fmt(G.monthlyRevenue)+' €/mes</div></div>'+
-    '<div class="cq '+pc+'"><strong>Beneficio neto</strong><br>'+fmt(G.monthlyProfit)+' €/mes</div>'+
+    '<div class="cq '+pc+'"><strong>Flujo de caja</strong><br>'+fmt(G.monthlyProfit)+' €/mes</div>'+
     '<div class="al al-i" data-radix-estilo="r62"><span class="ai">📊</span><div><strong>Margen</strong><br>'+G.profitMargin.toFixed(1)+'%</div></div>'+
-    '<div class="al al-'+(G.breakEven<=s?'s':'d')+'" data-radix-estilo="r63"><span class="ai">'+(G.breakEven<=s?'✅':'⚠️')+'</span><div><strong>Equilibrio</strong><br>'+G.breakEven+' uds (vendes '+s+')</div></div></div>';
-  var gr=[0.5,0.6,0.7,0.8,0.85,0.9,0.95,1.0,0.95,0.93,0.95,1.0];
-  var cum=0;var rows='<table><tr><th>Mes</th><th>Ventas</th><th>Ingresos</th><th>Costes</th><th>Beneficio</th><th>Acumulado</th></tr>';
-  for(var m=0;m<12;m++){
-    var sv=Math.round(s*gr[m]);var rev=sv*p;var cost=G.totalFixed+G.totalVariable*gr[m];var prof=rev-cost;cum+=prof;
-    var clr=prof>=0?'var(--suc)':'var(--dng)';
-    var clr2=cum>=0?'var(--suc)':'var(--dng)';
-    rows+='<tr><td>Mes '+(m+1)+'</td><td>'+sv+'</td><td>'+fmt(rev)+' €</td><td>'+fmt(cost)+' €</td><td data-radix-estilo="r64" data-radix-dinamico="'+radixEstiloDinamico([clr])+'">'+fmt(prof)+' €</td><td data-radix-estilo="r65" data-radix-dinamico="'+radixEstiloDinamico([clr2])+'">'+fmt(cum)+' €</td></tr>';
-  }
-  rows+='</table>';el('projTbl').innerHTML=rows;
+    '<div class="al al-i" data-radix-estilo="r63"><div><strong>Equilibrio de caja</strong><br>'+minimoVentas()+'</div></div></div>';
+  var abierto=el('equilibrio-caja').querySelector('details[open]');
+  el('equilibrio-caja').innerHTML=informeEquilibrio(equilibrio,true);
+  if(abierto)el('equilibrio-caja').querySelector('details').open=true;
+  dibujarEquilibrio(equilibrio);
+  actualizarPlazos();
+  el('projTbl').innerHTML=tablaPersonal(G.fixedCosts,'Personal incluido cada mes')+tablaPrevisionEconomica();
+  radixActualizarRentabilidad();
 }
 
 function saveTurn9(){
   radixGuardarFormularioActual(G.turn);
   G.heatChoice=getOpt('heatEv');
   if(!G.heatChoice){el('t9fb').innerHTML='<div class="al al-w"><span class="ai">⚠️</span>Decide sobre la ola de calor.</div>';return;}
-  doProj();
+  if(doProj()===false)return;
   if(G.heatChoice==='A'){G.profitMargin-=5;G.decisions.push({t:9,txt:'Promoción residentes → -5% margen',imp:0});}
   else if(G.heatChoice==='B'){G.bar+=3;G.decisions.push({t:9,txt:'Formación durante ola de calor → +3 barra',imp:3});}
   else{G.bar-=3;G.decisions.push({t:9,txt:'No hiciste nada → -3 barra',imp:-3});}
@@ -1498,7 +1745,7 @@ function radixRestaurarFormulario(turn){
     for(id in state.fields){
       if(!Object.prototype.hasOwnProperty.call(state.fields,id)) continue;
       e=el(id); f=state.fields[id];
-      if(!e || e.type==='file' || (Number(turn)===7 && id==='e-equip-total')) continue;
+      if(!e || e.type==='file' || (Number(turn)===8 && e.readOnly) || (Number(turn)===7 && id==='e-equip-total')) continue;
       if(typeof f.value!=='undefined') e.value=f.value;
       if('checked' in f) e.checked=!!f.checked;
       if(typeof f.selectedIndex==='number' && f.selectedIndex>=0 && typeof e.selectedIndex==='number') e.selectedIndex=f.selectedIndex;
@@ -1560,12 +1807,14 @@ function radixRestaurarFormulario(turn){
 
   // El equipamiento procede de la fase 4; nunca restaurar un total antiguo.
   if(Number(turn)===7 && el('e-equip-total')) doTotal();
+  if(Number(turn)===5)doSS();
+  if(Number(turn)===8)doCosts();
+  if(Number(turn)===9 && el('f-sales') && el('f-price')) doProj();
 
   if(radixModoAyuntamientoSolicitado()){
     if(Number(turn)===5){if(el('empBox'))el('empBox').classList.remove('hidden');doSS();}
     if(Number(turn)===6 && el('mktBudgetBox'))radixFijarEstilo(el('mktBudgetBox'),'display',G.doMarketing?'block':'none');
     if(Number(turn)===7){if(el('loanBox'))el('loanBox').classList.remove('hidden');doLoan();doTotal();}
-    if(Number(turn)===8)doCosts();
     if(Number(turn)===9)doProj();
   }
 }
@@ -1780,6 +2029,18 @@ async function radixCargarPartida(codigo){
     for(var k in estado){
       if(Object.prototype.hasOwnProperty.call(estado,k) && k!=='imgs') G[k]=estado[k];
     }
+    // Actualiza el presupuesto de partidas anteriores sin reabrir meses liquidados.
+    if(G.fixedCosts && 'wages' in G.fixedCosts && !('ownSalary' in G.fixedCosts)){
+      var actualizado=personalDePartida();
+      Object.assign(G.fixedCosts,actualizado);
+      G.ssEmployees=actualizado.ssEmployees;
+      G.totalFixed=Object.values(G.fixedCosts).reduce(function(s,v){return s+(Number(v)||0);},0);
+      G.monthlyProfit=G.monthlyRevenue-G.totalFixed-G.totalVariable;
+
+      G.profitMargin=G.monthlyRevenue?100*G.monthlyProfit/G.monthlyRevenue-(G.heatChoice==='A'?5:0):0;
+    }
+    equilibrioActual();
+    if(typeof G.targetAge==='string') G.targetAge=G.targetAge.replace(/más de 61/gi,'61 o más');
     if(estado.simScreen==='yearlyForecast' && typeof estado.yearlyForecastTaxApplied!=='boolean') G.yearlyForecastTaxApplied=true;
     if(!G.simulationStarted && Number(G.simMonth)>=1 && Array.isArray(G.weekQuestions) && G.weekQuestions.length){
       G.simulationStarted=true;
@@ -1867,7 +2128,7 @@ function radixWait(ms){ return new Promise(function(resolve){setTimeout(resolve,
 async function radixPrepararLogoPDF(clone, tipo){
   if (!radixLogoValido(G.logoData)) return;
   var cabecera = tipo === 'canvas' ? clone.querySelector('[data-radix-estilo="r72"]') :
-    (tipo === 'prevision' || tipo === 'plan_final') ? clone.querySelector('.rh') :
+    (tipo === 'prevision' || tipo === 'plan_final' || tipo === 'tesoreria') ? clone.querySelector('.rh') :
     tipo === 'amortizacion' ? clone.querySelector('.radix-amortizacion-header') : null;
   if (!cabecera) throw new Error('No se encontró la cabecera para el logo del PDF.');
   var imagen = document.createElement('img');
@@ -1897,11 +2158,17 @@ async function radixPrepararLogoPDF(clone, tipo){
 
 async function generarPDFActual(tipo, nombreArchivo, orientacion){
   if(!radixPdfReady()) throw new Error('No se han cargado las librerías de PDF. Comprueba la conexión a Internet.');
-  await radixWait(700);
+  if(tipo!=='tesoreria')await radixWait(700);
   var source=document.getElementById('gameArea');
   if(!source) throw new Error('No se encontró el contenido del documento.');
 
-  var clone=source.cloneNode(true);
+  var clone=tipo==='tesoreria'?document.createElement('div'):source.cloneNode(true);
+  if(tipo==='tesoreria'){
+    clone.classList.add('tes-pdf');
+    clone.innerHTML='<div class="rh"><h1>Plan de tesorería mensual</h1><p>'+radixEscaparHTML(G.bizName||'Negocio')+' · '+RADIX_PARTIDA_ID+'</p></div>'+
+      contenidoTesoreria(tesoreriaActual(),G.pnlHistory?.length===12,true);
+    dibujarTesoreria(clone);
+  }
   clone.querySelectorAll('.no-print,button,#radixPdfStatus').forEach(function(e){e.remove();});
   if(tipo==='amortizacion') clone.innerHTML=radixAmortizacionDocumentoHTML();
   clone.classList.add('radix-pdf-clone', orientacion==='landscape'?'radix-pdf-apaisado':'radix-pdf-vertical');
@@ -1909,7 +2176,7 @@ async function generarPDFActual(tipo, nombreArchivo, orientacion){
   await radixPrepararLogoPDF(clone,tipo);
   // Copiar el contenido dibujado de los <canvas> (Chart.js, etc.), ya que
   // cloneNode() clona el elemento pero NO copia los píxeles ya pintados.
-  var origCanvases=source.querySelectorAll('canvas');
+  var origCanvases=tipo==='tesoreria'?[]:source.querySelectorAll('canvas');
   var cloneCanvases=clone.querySelectorAll('canvas');
   for(var ci=0;ci<origCanvases.length;ci++){
     var oc=origCanvases[ci], cc=cloneCanvases[ci];
@@ -1921,18 +2188,19 @@ async function generarPDFActual(tipo, nombreArchivo, orientacion){
   document.body.appendChild(clone);
 
   try{
-    var canvas=await html2canvas(clone,{scale:2,useCORS:true,allowTaint:false,backgroundColor:'#fff',logging:false,windowWidth:clone.scrollWidth});
+    // Aplicar las mismas reglas responsive al renderizar y al medir los saltos.
+    var canvas=await html2canvas(clone,{scale:2,useCORS:true,allowTaint:false,backgroundColor:'#fff',logging:false,windowWidth:window.innerWidth});
     var jsPDF=window.jspdf.jsPDF;
-    var formatoPDF=tipo==='amortizacion'?'a3':'a4';
+    var formatoPDF=(tipo==='amortizacion'||tipo==='tesoreria')?'a3':'a4';
     var pdf=new jsPDF({orientation:orientacion==='landscape'?'landscape':'portrait',unit:'mm',format:formatoPDF,compress:true});
-    var pageW=tipo==='amortizacion'?420:orientacion==='landscape'?297:210;
-    var pageH=tipo==='amortizacion'?297:orientacion==='landscape'?210:297;
+    var pageW=formatoPDF==='a3'?420:orientacion==='landscape'?297:210;
+    var pageH=formatoPDF==='a3'?297:orientacion==='landscape'?210:297;
     var margin=8;
     var usableW=pageW-margin*2;
     var imgW=canvas.width;
     var imgH=canvas.height;
     // El Canvas debe mantenerse unido; el resto de documentos conservan un tamaño legible.
-    var ratio=tipo==='canvas' ? Math.min(usableW/imgW,(pageH-margin*2)/imgH) : usableW/imgW;
+    var ratio=(tipo==='canvas'||tipo==='tesoreria') ? Math.min(usableW/imgW,(pageH-margin*2)/imgH) : usableW/imgW;
     var pagePx=Math.ceil((pageH-margin*2)/ratio);
     var lineas=[], bloques=[];
     if(tipo!=='canvas'){
@@ -2109,7 +2377,7 @@ function radixAmortizacionDocumentoHTML(){
   var filaTotal='<tr class="radix-amortizacion-total"><td></td><td><strong>TOTAL</strong></td><td></td><td></td><td><strong>'+fmt(resumen.coste)+' €</strong></td>'+totales.map(function(total){return '<td><strong>'+fmt(total)+' €</strong></td>';}).join('')+'<td><strong>'+fmt(resumen.amortizacionTotal)+' €</strong></td><td><strong>'+fmt(resumen.valorPendiente)+' €</strong></td></tr>';
   return '<div class="plan-final radix-amortizacion-pdf">'+
     '<div class="rh radix-amortizacion-header"><p>Entregable financiero</p><h1>Cuadro de amortización</h1><p>'+radixEscaparHTML(G.bizName||'Negocio')+' · '+radixEscaparHTML(G.island||'Canarias')+'</p></div>'+
-    '<div class="cd"><p><strong>Régimen de referencia:</strong> '+radixEscaparHTML(radixRegimenAmortizacionEtiqueta())+'</p><p>El cuadro mantiene las columnas de la plantilla: 16 ejercicios desde el año de inicio de la partida, coeficiente, importe, amortización acumulada y diferencia pendiente. La primera cuota se prorratea por meses; el valor residual se asume cero.</p><p><strong>Coste incluido:</strong> '+fmt(resumen.coste)+' € · <strong>Amortización del primer año:</strong> '+fmt(resumen.amortizacionPrimerAnio)+' € · <strong>Diferencia pendiente tras 16 ejercicios:</strong> '+fmt(resumen.valorPendiente)+' €</p><p class="radix-amortizacion-nota">Tabla fiscal orientativa. El coste amortizable debe excluir el IGIC deducible e incluir el no recuperable, cuando corresponda.</p></div>'+
+    '<div class="cd"><p><strong>Régimen de referencia:</strong> '+radixEscaparHTML(radixRegimenAmortizacionEtiqueta())+'</p><p>El cuadro mantiene las columnas de la plantilla: 16 ejercicios desde el año de inicio de la partida, coeficiente, importe, amortización acumulada y diferencia pendiente. La primera cuota se prorratea por meses; el valor residual se asume cero.</p><p><strong>Coste incluido:</strong> '+fmt(resumen.coste)+' € · <strong>Amortización del primer año natural:</strong> '+fmt(resumen.amortizacionPrimerAnio)+' € · <strong>Diferencia pendiente tras 16 ejercicios:</strong> '+fmt(resumen.valorPendiente)+' €</p><p class="radix-amortizacion-nota">Tabla fiscal orientativa. El coste amortizable debe excluir el IGIC deducible e incluir el no recuperable, cuando corresponda.</p></div>'+
     (rows?'<div class="cd radix-amortizacion-tabla-card"><h2>Cuadro de amortización</h2><div class="tw radix-amortizacion-tabla-wrap"><table class="radix-tabla-amortizacion"><thead><tr>'+encabezados+'</tr></thead><tbody>'+rows+filaTotal+'</tbody></table></div></div>':'<div class="cd"><p>No hay elementos amortizables completos. Completa descripción, categoría y coste en la fase 4.</p></div>')+
     '</div>';
 }
@@ -2118,7 +2386,7 @@ function radixAmortizacionResumenHTML(){
   if(!resumen.coste)return '<p>Añade activos con categoría y coste en la fase 4 para calcular el cuadro.</p>';
   var vistazo=calculo.cuentas.slice(0,8).map(function(c){return '<tr><td>'+radixEscaparHTML(c.bien)+'</td><td>'+fmt(c.cuotas[0]||0)+' €</td><td>'+fmt(c.acumulada)+' €</td><td>'+fmt(c.diferencia)+' €</td></tr>';}).join('');
   return '<p><strong>Referencia:</strong> '+radixEscaparHTML(radixRegimenAmortizacionEtiqueta())+'. La primera cuota usa la fecha de inicio de la partida y se prorratea por meses.</p>'+
-    '<div class="plan-metrics-grid radix-amortizacion-metricas"><div class="al al-i"><div><strong>Coste de activos</strong><br>'+fmt(resumen.coste)+' €</div></div><div class="al al-i"><div><strong>Amortización del primer año de cada activo</strong><br>'+fmt(resumen.amortizacionPrimerAnio)+' €</div></div><div class="al al-i"><div><strong>Valor pendiente al final del cuadro</strong><br>'+fmt(resumen.valorPendiente)+' €</div></div></div>'+
+    '<div class="plan-metrics-grid radix-amortizacion-metricas"><div class="al al-i"><div><strong>Coste de activos</strong><br>'+fmt(resumen.coste)+' €</div></div><div class="al al-i"><div><strong>Amortización del primer año natural</strong><br>'+fmt(resumen.amortizacionPrimerAnio)+' €</div></div><div class="al al-i"><div><strong>Valor pendiente al final del cuadro</strong><br>'+fmt(resumen.valorPendiente)+' €</div></div></div>'+
     (vistazo?'<div class="tw"><table class="radix-tabla-amortizacion"><thead><tr><th>Bien</th><th>Amortización inicial</th><th>Amortización acumulada</th><th>Diferencia</th></tr></thead><tbody>'+vistazo+'</tbody></table></div>':'<p>No hay activos con categoría de amortización seleccionada.</p>')+
     '<p class="radix-amortizacion-nota">Importes orientativos; se debe revisar la tabla y el régimen fiscal aplicable al negocio.</p>';
 }
@@ -2129,6 +2397,7 @@ function goPlanCanvas(){
   if(modoAyuntamiento){refreshDash();radixActualizarCodigoUI();}
   goTop();
   var tc=G.totalFixed||0,tv=G.totalVariable||0,ingr=G.monthlyRevenue||0,ben=G.monthlyProfit||0;
+  var limites=equilibrioActual();
   var annualProfit=ben*12;
   if(G.monthlySales&&G.avgPrice){
     var grA=[0.5,0.6,0.7,0.8,0.85,0.9,0.95,1.0,0.95,0.93,0.95,1.0];
@@ -2209,7 +2478,8 @@ function goPlanCanvas(){
       'Total mensual: '+fmt(tc+tv)+' €\n\n'+
       'Principales:\n'+
       '· Alquiler: '+fmt(G.monthlyRent||0)+' €/mes\n'+
-      '· SS autónomo: '+fmt(G.ssCost||0)+' €/mes\n'+
+      '· Salario emprendedor: '+fmt(G.ownSalary||0)+' €/mes\n'+
+      '· SS emprendedor: '+fmt(G.ssCost||0)+' €/mes\n'+
       (G.numWorkers?'· SS empleados: '+fmt(G.ssEmployees||0)+' €/mes\n':'')+
       (G.numWorkers?'· Nóminas: '+fmt((G.numWorkers||0)*(G.workerSalary||0))+' €/mes\n':'')+
       (G.loanPayment?'· Préstamo: '+fmt(G.loanPayment)+' €/mes':''),
@@ -2218,9 +2488,12 @@ function goPlanCanvas(){
       'Ventas estimadas/mes: '+(G.monthlySales||'—')+' uds\n'+
       'Precio medio: '+fmt(G.avgPrice||0)+' €\n'+
       'Facturación: '+fmt(ingr)+' €/mes\n'+
-      'Beneficio neto: '+fmt(ben)+' €/mes\n'+
-      'Margen de beneficio: '+(G.profitMargin||0).toFixed(1)+'%\n\n'+
-      'Previsión anual: '+fmt(annualProfit)+' €',
+      'Flujo de caja: '+fmt(ben)+' €/mes\n'+
+      'Margen de caja: '+(G.profitMargin||0).toFixed(1)+'%\n\n'+
+      'Equilibrio de caja: '+minimoVentas()+'\n'+
+      'Equilibrio económico: '+(limites && limites.economico.unidades!==null?fmt(limites.economico.unidades)+' uds/mes':'—')+'\n'+
+      'Amortización anual: '+fmt(presupuestoEconomico().total)+' €\n'+
+      'Caja antes de plazos e impuestos en 12 meses: '+fmt(annualProfit)+' €',
       '#E8F5E9','#1B5E20')+
   '</div>'+
 
@@ -2297,6 +2570,7 @@ function calcProfile(){
 }
 
 function goFinal(){
+  var equilibrio=equilibrioActual();
   goTop();
   var oldStyle = document.getElementById('print-style');
   if (oldStyle) oldStyle.remove();
@@ -2304,8 +2578,6 @@ function goFinal(){
   var barTxt=G.bar>=70?'¡Alta viabilidad! 🌟':G.bar>=50?'Viable con precauciones':'Necesita ajustes ⚠️';
   var barCls=G.bar>=70?'rbg':G.bar>=50?'rbo':'rbr';
   var decRows='';for(var i=0;i<G.decisions.length;i++){var d=G.decisions[i];var clr=d.imp>=0?'var(--suc)':'var(--dng)';decRows+='<tr><td>T'+d.t+'</td><td>'+d.txt+'</td><td data-radix-estilo="r100" data-radix-dinamico="'+radixEstiloDinamico([clr])+'">'+(d.imp>=0?'+':'')+d.imp+'</td></tr>';}
-  var gr=[0.5,0.6,0.7,0.8,0.85,0.9,0.95,1.0,0.95,0.93,0.95,1.0];var projR='',cum=0;
-  for(var m=0;m<12;m++){var sv=Math.round(G.monthlySales*gr[m]);var rev=sv*G.avgPrice;var cost=G.totalFixed+G.totalVariable*gr[m];var prof=rev-cost;cum+=prof;var c1=prof>=0?'var(--suc)':'var(--dng)';var c2=cum>=0?'var(--suc)':'var(--dng)';projR+='<tr><td>Mes '+(m+1)+'</td><td>'+sv+'</td><td>'+fmt(rev)+' €</td><td>'+fmt(cost)+' €</td><td data-radix-estilo="r101" data-radix-dinamico="'+radixEstiloDinamico([c1])+'">'+fmt(prof)+' €</td><td data-radix-estilo="r102" data-radix-dinamico="'+radixEstiloDinamico([c2])+'">'+fmt(cum)+' €</td></tr>';}
   var zn={local:'Local',isla:'La isla',canarias:'Canarias',nacional:'Nacional',internacional:'Internacional'};
   var inc={bajo:'Bajo',medio:'Medio',alto:'Alto'};
   var loc={fisico:'Físico',online:'Online',mixto:'Mixto'};
@@ -2360,16 +2632,15 @@ function goFinal(){
     '<tr><td>Suministros</td><td>'+fmt(G.expenses.supplies||0)+' €</td></tr>'+
     '<tr><td>Legales</td><td>'+fmt(G.expenses.legal||0)+' €</td></tr>'+
     '<tr><td>Marketing</td><td>'+fmt(G.expenses.marketing||0)+' €</td></tr>'+
-    '<tr><td>Colchón</td><td>'+fmt(G.expenses.cushion||0)+' €</td></tr>'+
-    '<tr><td>Imprevistos</td><td>'+fmt(G.expenses.contingency||0)+' €</td></tr>'+
-    '<tr class="tr-t"><td><strong>TOTAL</strong></td><td><strong>'+fmt(G.totalInvestment)+' €</strong></td></tr></table></div></div>'+
+    '<tr class="tr-t"><td><strong>TOTAL GASTOS DE APERTURA</strong></td><td><strong>'+fmt(G.totalInvestment)+' €</strong></td></tr>'+
+    '<tr><td>Colchón (reserva disponible)</td><td>'+fmt(G.expenses.cushion||0)+' €</td></tr>'+
+    '<tr><td>Fondo para imprevistos (reserva disponible)</td><td>'+fmt(G.expenses.contingency||0)+' €</td></tr></table></div></div>'+
 
   '<div class="cd"><div class="ci cig">📋</div><h2>8. Costes mensuales</h2>'+
      '<div class="plan-cost-grid" data-radix-estilo="r106">'+
     '<div><h3>Fijos</h3><div class="tw"><table><tr><th>Concepto</th><th>€</th></tr>'+
       '<tr><td>Alquiler</td><td>'+fmt(G.fixedCosts.rent||0)+'</td></tr>'+
-      '<tr><td>SS</td><td>'+fmt(G.fixedCosts.ss||0)+'</td></tr>'+
-      '<tr><td>Nóminas</td><td>'+fmt(G.fixedCosts.wages||0)+'</td></tr>'+
+      filasPersonal(G.fixedCosts,false)+
       '<tr><td>Asesoría</td><td>'+fmt(G.fixedCosts.advisory||0)+'</td></tr>'+
       '<tr><td>Seguros</td><td>'+fmt(G.fixedCosts.insurance||0)+'</td></tr>'+
       '<tr><td>Telecom</td><td>'+fmt(G.fixedCosts.telecom||0)+'</td></tr>'+
@@ -2396,10 +2667,12 @@ function goFinal(){
   '<div class="cd"><div class="ci cig">📈</div><h2>11. Previsiones a 12 meses</h2>'+
      '<div class="plan-metrics-grid" data-radix-estilo="r107">'+
       '<div class="al al-i" data-radix-estilo="r108"><span class="ai">💶</span><div><strong>Facturación</strong><br>'+fmt(G.monthlyRevenue)+' €/mes</div></div>'+
-      '<div class="al al-'+(G.monthlyProfit>=0?'s':'d')+'" data-radix-estilo="r109"><span class="ai">'+(G.monthlyProfit>=0?'✅':'⚠️')+'</span><div><strong>Beneficio</strong><br>'+fmt(G.monthlyProfit)+' €/mes</div></div>'+
+      '<div class="al al-'+(G.monthlyProfit>=0?'s':'d')+'" data-radix-estilo="r109"><span class="ai">'+(G.monthlyProfit>=0?'✅':'⚠️')+'</span><div><strong>Flujo de caja</strong><br>'+fmt(G.monthlyProfit)+' €/mes</div></div>'+
       '<div class="al al-i" data-radix-estilo="r110"><span class="ai">📊</span><div><strong>Margen</strong><br>'+G.profitMargin.toFixed(1)+'%</div></div>'+
-      '<div class="al al-i" data-radix-estilo="r111"><span class="ai">⚖️</span><div><strong>Equilibrio</strong><br>'+G.breakEven+' uds/mes</div></div>'+
-    '</div><div class="tw"><table><tr><th>Mes</th><th>Ventas</th><th>Ingresos</th><th>Costes</th><th>Beneficio</th><th>Acumulado</th></tr>'+projR+'</table></div></div>'+
+      '<div class="al al-i" data-radix-estilo="r111"><span class="ai">⚖️</span><div><strong>Equilibrio de caja</strong><br>'+minimoVentas()+'</div></div>'+
+    '</div><div class="tw">'+tablaPrevisionEconomica()+'</div><h3>Rentabilidad de la inversión</h3>'+radixResumenRentabilidad()+'</div>'+
+    (equilibrio?informeEquilibrio(equilibrio,false):'')+
+    '<section class="cd"><div class="ci cig">💰</div><h2>Plan de tesorería mensual</h2>'+contenidoTesoreria(tesoreriaActual(),G.pnlHistory?.length===12,false)+'</section>'+
 
   '<div class="cd"><div class="ci cib">⚖️</div><h2>12. Marco legal</h2>'+
     '<p><strong>Forma jurídica:</strong> '+G.legalFormLabel+'</p>'+
@@ -2434,13 +2707,15 @@ function goFinal(){
          G.bar>=50?'Buen trabajo, '+G.name+'. Viable pero revisa los puntos débiles.':
          G.name+', tu plan necesita ajustes importantes. Revisa las decisiones negativas.')+
       '</p>'+
-      '<div data-radix-estilo="r116"><p><strong>Rentabilidad estimada en un año (neta de impuestos):</strong> <span data-radix-estilo="r117" data-radix-dinamico="'+radixEstiloDinamico([(G.capital>=0?'var(--suc)':'var(--dng)')])+'">'+fmt(G.capital)+' €</span></p>'+
+      '<div data-radix-estilo="r116"><p><strong>Capital disponible al cierre:</strong> <span data-radix-estilo="r117" data-radix-dinamico="'+radixEstiloDinamico([(G.capital>=0?'var(--suc)':'var(--dng)')])+'">'+fmt(G.capital)+' €</span></p>'+
       '<p><strong>Reputación:</strong> '+G.reputation+'/100</p></div>'+
     '</div></div>'+
 
   '<div class="bc" data-radix-estilo="r118">'+
     '<button class="btn bs" data-radix-click="accion35">📄 Guardar Plan en PDF</button><span id="radixPdfStatus" data-radix-estilo="r119"></span>'+
     '<button class="btn bp" data-radix-click="accion36">🔄 Nueva simulación</button></div></div>';
+  dibujarTesoreria();
+  if(equilibrio)dibujarEquilibrio(equilibrio);
   if(!G._planFinalSaved){ G._planFinalSaved = true; setTimeout(function(){guardarPDFAutomatico('plan_final','03_Plan_de_Negocio_Final.pdf','portrait');},900); }
 }
 

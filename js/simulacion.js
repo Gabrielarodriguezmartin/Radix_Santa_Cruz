@@ -69,11 +69,11 @@ function radixIniciarModoAyuntamiento() {
         loanInterest: 6, loanMonths: 60, loanPayment: 347.99,
         expenses: {rent:1300,deposit:2600,reform:9000,furniture:11850,equipment:11850,inventory:3350,supplies:500,legal:2000,machinery:0,software:0,marketing:500,cushion:4500,contingency:2000},
         totalInvestment: 31100, crisisChoice: 'B', capital: 6871,
-        fixedCosts: {rent:1300,advisory:90,insurance:80,telecom:60,ads:250,loan:347.99,wages:5400,ssEmployees:1614},
+        fixedCosts: {rent:1300,advisory:90,insurance:80,telecom:60,ads:250,loan:347.99,wages:5400,ownSalary:1500,ss:88.56,ssEmployees:1655.10},
         variableCosts: {supplies:7700,transport:60,commissions:300,utilities:600,misc:250},
-        ssCost: 88.56, ssEmployees: 1614, totalFixed: 9230.55, totalVariable: 8910,
+        ssCost: 88.56, ssEmployees: 1655.10, totalFixed: 10771.65, totalVariable: 8910,
         monthlySales: 400, avgPrice: 55, monthlyRevenue: 22000,
-        monthlyProfit: 3859.45, profitMargin: 12.54, breakEven: 330, heatChoice: 'A',
+        monthlyProfit: 2318.35, profitMargin: 10.54, heatChoice: 'A',
         legal: {alta:'si',igic:'si',contracts:'si',licenses:'si',lopd:'si',prl:'si'},
         sustainable: 'Proveedores canarios de kilómetro 0, carta de temporada, vajilla reutilizable y envases compostables para llevar.',
         envImpact: 'Residuos de cocina y aceite usado. Separación de residuos, recogida por gestor autorizado, iluminación LED y equipos de bajo consumo.',
@@ -95,6 +95,7 @@ function radixIniciarModoAyuntamiento() {
     G.bar = 98;
     G.decisions = [];
     G.turn = 0;
+    equilibrioActual();
     radixPrepararFormularioAyuntamiento();
     goTurn0();
 }
@@ -110,6 +111,9 @@ function radixEmpezarAyuntamiento() {
 }
 
 function initSimulation() {
+    G.saldoApertura=G.capital;
+    G.tesoreriaEnviada=false;
+    G.yearlyForecastTaxApplied=false;
     G.simulationStarted = true;
     G.simScreen = 'week';
     G.simMonth = 1;
@@ -574,11 +578,19 @@ function applyPnLDelta(categoria, dinero) {
     if (revenueFields[field]) {
         G.currentPnL[field] += dinero;
     } else {
-        G.currentPnL[field] = Math.max(0, G.currentPnL[field] - dinero);
+        var minimo=field==='personal' && G.currentPnL.personalBase ? G.currentPnL.personalBase.ownSalary : 0;
+        G.currentPnL[field] = Math.max(minimo, G.currentPnL[field] - dinero);
     }
 }
 
 function createEmptyPnL() {
+    var personalBase={};
+    var costePersonal=0;
+    PARTIDAS_PERSONAL.forEach(function(partida){
+        var clave=partida[1];
+        personalBase[clave]=G.fixedCosts[clave] || 0;
+        costePersonal+=personalBase[clave];
+    });
     return {
         ingresos_operativos: G.monthlyRevenue,
         ingresos_financieros: 0,
@@ -589,11 +601,12 @@ function createEmptyPnL() {
         suministros: G.variableCosts.utilities || 0,
         asesoria: G.fixedCosts.advisory || 0,
         publicidad: G.fixedCosts.ads || G.marketingBudget || 0,
-        personal: (G.ssCost || 0) + (G.fixedCosts.wages || 0) + (G.fixedCosts.ssEmployees || 0),
+        personal: costePersonal,
+        personalBase: personalBase,
         alquiler: G.fixedCosts.rent || 0,
         seguros: G.fixedCosts.insurance || 0,
         otros_gastos: 0,
-        costos_financieros: G.fixedCosts.loan || 0
+        costos_financieros: G.loanMonths && G.simMonth>G.loanMonths ? 0 : G.fixedCosts.loan || 0
     };
 }
 
@@ -1184,7 +1197,7 @@ function showMonthSummary() {
     
     var yaLiquidado=G.pnlHistory.some(function(item){return Number(item.month)===Number(G.simMonth);});
     if(!yaLiquidado){
-    G.capital += beneficioMensual;
+    if(G.saldoApertura==null)G.saldoApertura=G.capital-G.pnlHistory.reduce((s,m)=>s+m.beneficio,0);
     G.pnlHistory.push({
     month: G.simMonth,
     ingresos: totIngresos,
@@ -1202,12 +1215,14 @@ function showMonthSummary() {
         asesoria: pnl.asesoria,
         publicidad: pnl.publicidad,
         personal: pnl.personal,
+        personalBase: pnl.personalBase,
         alquiler: pnl.alquiler,
         seguros: pnl.seguros,
         otros_gastos: pnl.otros_gastos,
         costos_financieros: pnl.costos_financieros
     }
 });
+    G.capital=planTesoreria(G.pnlHistory,0).at(-1).saldo;
     }
     // Cierre mensual silencioso: la cuenta se conserva para el informe anual,
     // pero no se muestra el detalle de Pérdidas y Ganancias tras cada pregunta.
@@ -1242,7 +1257,33 @@ function showYearlyForecast() {
 
     var impuestosAnuales = 0;
     var principalDevuelto=(G.loanAmount && G.fixedCosts && G.fixedCosts.loan) ? calcularPrincipalDevuelto(G.loanAmount,G.loanInterest,G.loanMonths,G.pnlHistory.length) : 0;
-    var baseImponibleEstimada=totalBeneficioBruto+principalDevuelto;
+    var anualPersonal={wages:0, ssEmployees:0, ownSalary:0, ss:0};
+    var ajustePersonal=0, mesesConDesglose=0;
+    G.pnlHistory.forEach(function(mes){
+        var detalle=mes.detalle, base=detalle && detalle.personalBase;
+        if(!base)return;
+        mesesConDesglose++;
+        var previsto=0;
+        PARTIDAS_PERSONAL.forEach(function(p){
+            var importe=base[p[1]] || 0;
+            anualPersonal[p[1]]+=importe;
+            previsto+=importe;
+        });
+        ajustePersonal+=detalle.personal-previsto;
+    });
+    var retiradas=(G.legalForm==='autonomo' || G.legalForm==='cb') ? anualPersonal.ownSalary : 0;
+    var plan=presupuestoEconomico();
+    var amortizacion=0;
+    var resultados=G.pnlHistory.map(function(mes){
+        var indice=mes.month-1;
+        var cuota=plan.cuotas[indice] || 0;
+        var personal=mes.detalle.personalBase;
+        var retirada=personal && radixRegimenAmortizacion()==='irpf' ? personal.ownSalary : 0;
+        amortizacion+=cuota;
+        return {cuota:cuota, resultado:mes.beneficio+(plan.principal[indice]||0)+retirada-cuota};
+    });
+    amortizacion=radixRedondearEuros(amortizacion);
+    var baseImponibleEstimada=radixRedondearEuros(totalBeneficioBruto+principalDevuelto+retiradas-amortizacion);
     var nombreImpuesto = obtenerFormaJuridica(G.legalForm).impuesto;
     if (baseImponibleEstimada > 0) {
         var tipoImpuesto = obtenerFormaJuridica(G.legalForm).tipo;
@@ -1252,8 +1293,15 @@ function showYearlyForecast() {
             G.yearlyForecastTaxApplied=true;
         }
     }
-    var totalBeneficio = totalBeneficioBruto - impuestosAnuales;
-    var reservaSL=calcularReservaSL(G.legalForm,G.capitalSuscrito,totalBeneficio+principalDevuelto,0);
+    G.impuestoCierre=impuestosAnuales;
+    var cierreTesoreria=G.pnlHistory.length===12;
+    if(cierreTesoreria){
+        if(G.saldoApertura==null)G.saldoApertura=radixRedondearEuros(G.capital-totalBeneficioBruto+impuestosAnuales);
+        G.capital=tesoreriaActual()[11].saldo;
+    }
+    var cajaNeta=totalBeneficioBruto-impuestosAnuales;
+    var totalBeneficio=baseImponibleEstimada-impuestosAnuales;
+    var reservaSL=calcularReservaSL(G.legalForm,G.capitalSuscrito,totalBeneficio,0);
 
     var elCap = el('d-cap');
     if (elCap) elCap.innerHTML = '💶 ' + fmt(G.capital) + ' €';
@@ -1322,7 +1370,7 @@ function showYearlyForecast() {
     } else if (totalBeneficio >= SMI_ANUAL * 1.20) {
         nivel='prospero'; subtitle='¡Excelente tracción y crecimiento exponencial! Has consolidado una marca fuerte y optimizado tus ventas. ¡Estás listo para expandirte!'; rankColor='var(--suc)';
     } else if (totalBeneficio >= SMI_ANUAL * 0.90) {
-        nivel='normal'; subtitle='Haz alcanzado el punto de equilibrio! Tu propuesta de valor funciona, ¡es momento de escalar!'; rankColor='var(--po)';
+        nivel='normal'; subtitle='Tu resultado anual está en torno al SMI de referencia.'; rankColor='var(--po)';
     } else if (totalBeneficio >= SMI_ANUAL * 0.70) {
         nivel='dificultades'; subtitle='Tus costes superaron a los ingresos esta vez. Es hora de recortar gastos innecesarios, pivotar la estrategia y recuperar el control.'; rankColor='var(--dng)';
     } else {
@@ -1395,38 +1443,19 @@ function showYearlyForecast() {
     escaleraHTML+
 
     '<div class="cd"><div class="ci cig">📈</div><h2>Resumen de 12 Meses</h2>'+
-    '<div class="tw"><table><tr><th>Mes</th><th>Ingresos</th><th>Gastos</th><th>Beneficio</th></tr>';
+    '<p>Importes en euros. El resultado incluye la amortización y los intereses. La última columna incluye retiradas y cuotas antes de ajustar plazos y anticipos. Consulta la tesorería para ver los saldos efectivos.</p>'+
+    '<div class="tw"><table><tr><th>Mes</th><th>Ingresos</th><th>Costes y cuotas</th><th>Amort.</th><th>Resultado</th><th>Antes de plazos</th></tr>';
 
-    for(var i=0; i<G.pnlHistory.length; i++) {
-        var m = G.pnlHistory[i];
-        var c = m.beneficio >= 0 ? 'var(--suc)' : 'var(--dng)';
-        h += '<tr><td>Mes '+m.month+'</td><td>'+fmt(m.ingresos)+' €</td><td>'+fmt(m.gastos)+' €</td><td data-radix-estilo="r165" data-radix-dinamico="'+radixEstiloDinamico([c])+'">'+fmt(m.beneficio)+' €</td></tr>';
-    }
-    h += '<tr data-radix-estilo="r166">'+
-           '<td><strong>Total Bruto</strong></td>'+
-           '<td><strong>'+fmt(totalIngresos)+' €</strong></td>'+
-           '<td><strong>'+fmt(totalGastos)+' €</strong></td>'+
-           '<td data-radix-estilo="r167" data-radix-dinamico="'+radixEstiloDinamico([(totalBeneficioBruto>=0?'var(--suc)':'var(--dng)')])+'"><strong>'+fmt(totalBeneficioBruto)+' €</strong></td>'+
-         '</tr>';
-         
-    if (impuestosAnuales > 0) {
-        h += '<tr>'+
-               '<td>Impuestos (' + nombreImpuesto + ')</td>'+
-               '<td>-</td>'+
-               '<td data-radix-estilo="r168">'+fmt(impuestosAnuales)+' €</td>'+
-               '<td data-radix-estilo="r169">-'+fmt(impuestosAnuales)+' €</td>'+
-             '</tr>';
-    }
-    
-    var totalGastosNetos = totalGastos + impuestosAnuales;
-
-    h += '<tr class="tr-t">'+
-       '<td><strong>TOTAL NETO AÑO</strong></td>'+
-       '<td><strong>'+fmt(totalIngresos)+' €</strong></td>'+
-       '<td><strong>'+fmt(totalGastosNetos)+' €</strong></td>'+
-       '<td data-radix-estilo="r170" data-radix-dinamico="'+radixEstiloDinamico([(totalBeneficio>=0?'var(--suc)':'var(--dng)')])+'"><strong>'+fmt(totalBeneficio)+' €</strong></td>'+
-     '</tr>'+
-     '</table></div>'+
+    G.pnlHistory.forEach(function(mes,i){
+        h+='<tr><td>'+mes.month+'</td><td>'+fmt(mes.ingresos)+'</td><td>'+fmt(mes.gastos)+'</td><td>'+fmt(resultados[i].cuota)+'</td><td>'+fmt(resultados[i].resultado)+'</td><td>'+fmt(mes.beneficio)+'</td></tr>';
+    });
+    h+='<tr><td>Antes de impuestos</td><td>'+fmt(totalIngresos)+'</td><td>'+fmt(totalGastos)+'</td><td>'+fmt(amortizacion)+'</td><td>'+fmt(baseImponibleEstimada)+'</td><td>'+fmt(totalBeneficioBruto)+'</td></tr>'+
+     '<tr><td colspan="4">'+nombreImpuesto+'</td><td>'+fmt(-impuestosAnuales)+'</td><td>'+fmt(-impuestosAnuales)+'</td></tr>'+
+     '<tr class="tr-t"><td colspan="4">Total neto</td><td>'+fmt(totalBeneficio)+'</td><td>'+fmt(cajaNeta)+'</td></tr></table></div>'+
+     '<p>Amortización estimada deducible: '+fmt(amortizacion)+' €. Se aplica al resultado sin restarla otra vez de la caja.</p>'+
+     (mesesConDesglose?tablaPersonal(anualPersonal,'Personal presupuestado · '+mesesConDesglose+' meses registrados'):'')+
+     (Math.abs(ajustePersonal)>=0.005?'<p>Variación por eventos de personal: '+fmt(ajustePersonal)+' €.</p>':'')+
+     (retiradas?'<p>Las retiradas de la persona emprendedora ('+fmt(retiradas)+' €) ya han salido de caja y se suman al calcular la base fiscal orientativa.</p>':'')+
      (principalDevuelto>0?'<div class="al al-i">Base fiscal orientativa: '+fmt(baseImponibleEstimada)+' €. Se suma la devolución de principal ('+fmt(principalDevuelto)+' €), que no es gasto financiero; los flujos de caja siguen incluyendo las cuotas.</div>':'')+
      (reservaSL>0?'<div class="al al-i">Reserva legal estimada de la SL: '+fmt(reservaSL)+' €. Es una asignación del beneficio, no un gasto ni una salida de caja.</div>':'')+
 
@@ -1479,6 +1508,11 @@ function showYearlyForecast() {
 
     area().innerHTML = h;
 
+    if(cierreTesoreria){
+        area().lastElementChild.insertAdjacentHTML('beforebegin','<section class="cd no-print"><h2>Plan de tesorería mensual</h2>'+contenidoTesoreria(tesoreriaActual(),true,true)+'</section>');
+        dibujarTesoreria();
+        if(!G.tesoreriaEnviada)pdfTesoreria(true);
+    }
     setTimeout(function(){guardarPDFAutomatico('prevision','01_Previsión_Anual.pdf','portrait');},1800);
 
     // ==========================
